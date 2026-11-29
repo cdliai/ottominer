@@ -98,3 +98,26 @@ class TestUniversalVDIExtract:
 
         with patch.object(vdi, "_process_page_async", side_effect=fake_page):
             assert asyncio.run(caller()) == "ok"
+
+
+def test_warns_when_no_ocr_backend_can_run(tmp_path, caplog, monkeypatch):
+    import logging
+
+    # the CLI turns off propagation on the package logger; make sure caplog
+    # (attached to the root logger) still sees the record whatever ran before
+    monkeypatch.setattr(logging.getLogger("ottominer"), "propagate", True)
+
+    pdf = _blank_pdf(tmp_path / "scan.pdf", pages=1)  # no text layer -> OCR path
+    vdi = UniversalVDI()
+    unavailable = MagicMock()
+    unavailable.is_available.return_value = False
+
+    async def fake_page(page_path):
+        return None
+
+    with patch("ottominer.extractors.universal.get_backend", return_value=unavailable), \
+            patch.object(vdi, "_process_page_async", side_effect=fake_page), \
+            caplog.at_level(logging.WARNING):
+        assert vdi.extract(pdf) == ""
+
+    assert "neither OCR backend can run" in caplog.text

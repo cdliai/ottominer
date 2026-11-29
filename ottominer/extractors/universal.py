@@ -249,6 +249,26 @@ class UniversalVDI(BaseExtractor):
                 
         return None
 
+    def _warn_if_no_ocr_backend(self, file_path: Path) -> None:
+        """Say so when no OCR backend can run, instead of returning "" silently.
+
+        _run_ocr_backend_sync skips unavailable backends without a word, so a
+        scanned PDF used to come back empty with no hint why.
+        """
+        unavailable = []
+        for name in (self.stream_a_name, self.stream_b_name):
+            try:
+                if not get_backend(name).is_available():
+                    unavailable.append(name)
+            except ValueError:
+                unavailable.append(name)
+        if len(unavailable) == 2:
+            logger.warning(
+                f"{file_path} has no text layer, but neither OCR backend can run "
+                f"({self.stream_a_name}, {self.stream_b_name}); the output will be empty. "
+                "Install one, e.g. `pip install kraken`, or set MISTRAL_API_KEY for mistral."
+            )
+
     def _split_pdf_to_pages(self, file_path: Path) -> List[str]:
         """Split a PDF into single-page temporary PDFs."""
         doc = pymupdf.open(str(file_path))
@@ -282,6 +302,7 @@ class UniversalVDI(BaseExtractor):
         except Exception as e:
             logger.debug(f"Native text extraction failed: {e}")
             
+        self._warn_if_no_ocr_backend(file_path)
         page_paths = self._split_pdf_to_pages(file_path)
         
         # Process pages concurrently
