@@ -3,7 +3,7 @@ import logging
 import re
 from pathlib import Path
 from typing import Dict, List, Set, Tuple
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from .base import AnalyzedDocument
 
@@ -70,16 +70,27 @@ def _count_markers(
     """Count single-word markers in ``words`` and phrases in ``sequence``.
 
     ``sequence`` is the full word stream (stopwords kept, punctuation
-    dropped), since phrases like "ne haber" contain stopwords.
+    dropped), since phrases like "ne haber" contain stopwords. A word that
+    is part of a matched phrase isn't counted again on its own ("vay be"
+    is one marker, not three).
     """
-    count = sum(1 for w in words if w in singles)
-    for phrase in phrases:
+    covered = [False] * len(sequence)
+    phrase_count = 0
+    # longest phrases first, so a phrase inside a longer one isn't double counted
+    for phrase in sorted(phrases, key=len, reverse=True):
         n = len(phrase)
-        count += sum(
-            1 for i in range(len(sequence) - n + 1)
-            if tuple(sequence[i : i + n]) == phrase
-        )
-    return count
+        for i in range(len(sequence) - n + 1):
+            if tuple(sequence[i : i + n]) == phrase and not any(covered[i : i + n]):
+                phrase_count += 1
+                for j in range(i, i + n):
+                    covered[j] = True
+
+    absorbed = Counter(w for w, c in zip(sequence, covered) if c and w in singles)
+    single_counts = Counter(w for w in words if w in singles)
+    single_count = sum(
+        max(0, n - absorbed.get(w, 0)) for w, n in single_counts.items()
+    )
+    return phrase_count + single_count
 
 
 _FORMAL_MARKERS, _FORMAL_PHRASES = _split_markers(

@@ -406,3 +406,14 @@ class TestGenreMarkerMatching:
     def test_circumflex_insensitive(self):
         # formality.json spells it "hünkâr"; texts often drop the circumflex
         assert self._analyze("hünkar").genre_scores["formal_marker_count"] == 1
+
+    def test_phrase_words_are_not_counted_twice(self):
+        # "vay", "be", "rica" are single-word markers too
+        doc = self._analyze("vay be")
+        assert doc.genre_scores["informal_marker_count"] == 1
+        doc = self._analyze("Vay be, rica ederim")
+        assert doc.genre_scores["formal_marker_count"] == 1
+        assert doc.genre_scores["informal_marker_count"] == 1
+        assert doc.register == "mixed"
+        # the same word outside a phrase still counts
+        assert self._analyze("rica").genre_scores["formal_marker_count"] == 1
