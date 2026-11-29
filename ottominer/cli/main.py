@@ -132,9 +132,9 @@ def _add_visualize_subparser(subparsers):
     )
     visualize_parser.add_argument(
         "--html",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         default=True,
-        help="Generate HTML report (default: True)",
+        help="Generate HTML report (default: on; --no-html to skip)",
     )
     visualize_parser.add_argument(
         "--figures", action="store_true", help="Generate static figures (PNG/PDF)"
@@ -175,10 +175,16 @@ def _add_run_subparser(subparsers):
         help="OCR backend for scanned pages (default: auto = kraken)",
     )
     run_parser.add_argument(
-        "--html", action="store_true", default=True, help="Generate HTML report"
+        "--html",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Generate HTML report (default: on; --no-html to skip)",
     )
     run_parser.add_argument(
         "--figures", action="store_true", help="Generate static figures"
+    )
+    run_parser.add_argument(
+        "--dpi", type=int, default=300, help="DPI for static figures (default: 300)"
     )
     run_parser.add_argument(
         "--workers", type=int, default=4, help="Number of parallel workers (default: 4)"

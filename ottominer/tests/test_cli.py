@@ -78,3 +78,16 @@ def test_run_passes_ocr_backend_to_extractor():
     vdi = UniversalVDI(_vdi_config(args))
     assert vdi.stream_a_name == "ollama"
     assert vdi.stream_a_config == {"model": "llava"}
+
+
+def test_run_with_figures_and_no_html(sample_pdf, tmp_path):
+    from ottominer.cli.main import main
+
+    out = tmp_path / "run"
+    rc = main(["run", "-i", str(sample_pdf), "-o", str(out),
+               "--analyzers", "semantic,genre", "--figures", "--dpi", "50",
+               "--no-html"])
+    assert rc == 0
+    assert (out / "sample.json").exists()
+    assert not (out / "report.html").exists()
+    assert list(out.glob("*.png")), "--figures should write PNG figures"
