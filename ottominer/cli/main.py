@@ -414,9 +414,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = create_parser()
     args = parser.parse_args(argv)
 
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO, format="%(message)s"
-    )
+    level = logging.DEBUG if args.verbose else logging.INFO
+    logging.basicConfig(level=level, format="%(message)s")
+
+    # The package logger already has its own console handler; letting it
+    # propagate to the root handler above printed every message twice.
+    from ..utils.logger import setup_logger
+    pkg_logger = setup_logger("ottominer")
+    pkg_logger.setLevel(level)
+    pkg_logger.propagate = False
 
     if args.command is None:
         parser.print_help()
