@@ -21,6 +21,7 @@ def _vdi_config(args) -> dict:
             "stream_a": backend,
             "stream_b": "mistral",
             "stream_a_config": stream_a_config,
+            "workers": getattr(args, "workers", None),
         }
     }
 

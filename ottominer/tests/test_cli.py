@@ -91,3 +91,16 @@ def test_run_with_figures_and_no_html(sample_pdf, tmp_path):
     assert (out / "sample.json").exists()
     assert not (out / "report.html").exists()
     assert list(out.glob("*.png")), "--figures should write PNG figures"
+
+
+def test_workers_flag_sizes_the_ocr_process_pool():
+    from unittest.mock import patch
+    from ottominer.cli.main import create_parser, _vdi_config
+    from ottominer.extractors.universal import UniversalVDI
+
+    args = create_parser().parse_args(["extract", "-i", "x.pdf", "--workers", "3"])
+    assert UniversalVDI(_vdi_config(args)).workers == 3
+
+    # os.cpu_count() may return None in containers
+    with patch("ottominer.extractors.universal.os.cpu_count", return_value=None):
+        assert UniversalVDI().workers == 1

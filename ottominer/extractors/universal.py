@@ -53,7 +53,9 @@ class UniversalVDI(BaseExtractor):
         self.enable_layout = self.config.get("enable_layout", True)
         self.layout_segmenter = LayoutSegmenter()
         
-        self.process_pool = ProcessPoolExecutor(max_workers=max(1, os.cpu_count() // 2))
+        # os.cpu_count() can return None (some containers), so don't divide it blindly
+        self.workers = int(self.config.get("workers") or max(1, (os.cpu_count() or 2) // 2))
+        self.process_pool = ProcessPoolExecutor(max_workers=self.workers)
         self.thread_pool = ThreadPoolExecutor(max_workers=4) # For IO bound API calls
 
     def _estimate_confidence(self, text: Optional[str]) -> float:
