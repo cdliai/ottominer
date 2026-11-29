@@ -71,7 +71,7 @@ def _add_analyze_subparser(subparsers):
         "--input",
         type=Path,
         required=True,
-        help="Input JSON file or directory from extract",
+        help="Text (.txt) or JSON file, or a directory of them, from extract",
     )
     analyze_parser.add_argument(
         "-o",
@@ -225,33 +225,43 @@ def cmd_analyze(args) -> int:
     else:
         analyzers = [a.strip() for a in args.analyzers.split(",")]
 
-    json_files = _collect_json_files(input_path)
-    if not json_files:
-        print(f"No JSON files found in {input_path}")
-        print("Run 'ottominer extract' first or provide JSON output.")
+    input_files = _collect_analyze_inputs(input_path)
+    if not input_files:
+        print(f"No .txt or .json files found in {input_path}")
+        print("Run 'ottominer extract' first or provide its output.")
         return 1
 
-    print(f"Analyzing {len(json_files)} document(s)...")
-
-    docs = []
-    for jf in json_files:
-        try:
-            data = json.loads(jf.read_text(encoding="utf-8"))
-            tok = TokenizedDocument(
-                source_path=data.get("source_path", str(jf)),
-                raw_text=data.get("raw_text", ""),
-                tokens=data.get("tokens", []),
-                lemmas=data.get("lemmas", []),
-                offsets=[tuple(o) for o in data.get("offsets", [])],
-                filtered_tokens=data.get("filtered_tokens", []),
-            )
-            docs.append(AnalyzedDocument(tokenized=tok))
-        except Exception as e:
-            print(f"Warning: Could not load {jf}: {e}")
+    print(f"Analyzing {len(input_files)} document(s)...")
 
     pipeline = Pipeline(
         output_dir=output_dir, analyzers=analyzers, use_embeddings=args.embeddings
     )
+
+    docs = []
+    for f in input_files:
+        try:
+            if f.suffix.lower() == ".txt":
+                data = {"raw_text": f.read_text(encoding="utf-8")}
+            else:
+                data = json.loads(f.read_text(encoding="utf-8"))
+
+            source_path = data.get("source_path", str(f))
+            raw_text = data.get("raw_text", "")
+            if data.get("tokens"):
+                tok = TokenizedDocument(
+                    source_path=source_path,
+                    raw_text=raw_text,
+                    tokens=data.get("tokens", []),
+                    lemmas=data.get("lemmas", []),
+                    offsets=[tuple(o) for o in data.get("offsets", [])],
+                    filtered_tokens=data.get("filtered_tokens", []),
+                )
+            else:
+                # plain extracted text: tokenize it here
+                tok = pipeline._tokenizer.tokenize(source_path=source_path, text=raw_text)
+            docs.append(AnalyzedDocument(tokenized=tok))
+        except Exception as e:
+            print(f"Warning: Could not load {f}: {e}")
 
     for doc in docs:
         pipeline._process_one_direct(doc)
@@ -371,6 +381,20 @@ def _collect_pdf_files(path: Path) -> List[Path]:
     if path.is_file():
         return [path] if path.suffix.lower() == ".pdf" else []
     return list(path.glob("*.pdf"))
+
+
+def _collect_analyze_inputs(path: Path) -> List[Path]:
+    """Collect extract output (.txt) and/or earlier analysis output (.json).
+
+    When a directory has both ``doc.txt`` and ``doc.json`` (extract and
+    analyze writing to the same folder), the JSON one wins so a document
+    isn't analyzed twice.
+    """
+    if path.is_file():
+        return [path] if path.suffix.lower() in (".txt", ".json") else []
+    by_stem = {f.stem: f for f in sorted(path.glob("*.txt"))}
+    by_stem.update({f.stem: f for f in sorted(path.glob("*.json"))})
+    return [by_stem[k] for k in sorted(by_stem)]
 
 
 def _collect_json_files(path: Path) -> List[Path]:
