@@ -1,7 +1,8 @@
 import json
 import logging
+import re
 from pathlib import Path
-from typing import Dict, List, Set
+from typing import Dict, List, Set, Tuple
 from collections import defaultdict
 
 from .base import AnalyzedDocument
@@ -33,12 +34,60 @@ def _flatten(data: dict) -> Set[str]:
 _GENRE_DATA = _load_json("genre.json")
 _FORMALITY_DATA = _load_json("formality.json")
 
-_FORMAL_MARKERS: Set[str] = {
-    m.lower() for m in _FORMALITY_DATA.get("formal_markers", [])
-}
-_INFORMAL_MARKERS: Set[str] = {
-    m.lower() for m in _FORMALITY_DATA.get("informal_markers", [])
-}
+# Circumflex vowels are written inconsistently (hünkâr / hünkar, kâtip /
+# katip), so compare words with them folded to the plain vowel.
+_CIRCUMFLEX = str.maketrans("âîûÂÎÛ", "aiuaiu")
+
+
+def _fold(word: str) -> str:
+    return word.lower().translate(_CIRCUMFLEX)
+
+
+def _split_markers(markers: List[str]) -> Tuple[Set[str], Set[Tuple[str, ...]]]:
+    """Split a marker list into single words and multi-word phrases.
+
+    Phrases such as "arz ederim" or "kemal-i edep" can never equal a single
+    token, so they are matched as word sequences instead. Hyphens are
+    treated like spaces because the tokenizer splits on them.
+    """
+    singles: Set[str] = set()
+    phrases: Set[Tuple[str, ...]] = set()
+    for marker in markers:
+        parts = tuple(p for p in re.split(r"[\s\-]+", _fold(marker)) if p)
+        if len(parts) == 1:
+            singles.add(parts[0])
+        elif parts:
+            phrases.add(parts)
+    return singles, phrases
+
+
+def _count_markers(
+    words: List[str],
+    sequence: List[str],
+    singles: Set[str],
+    phrases: Set[Tuple[str, ...]],
+) -> int:
+    """Count single-word markers in ``words`` and phrases in ``sequence``.
+
+    ``sequence`` is the full word stream (stopwords kept, punctuation
+    dropped), since phrases like "ne haber" contain stopwords.
+    """
+    count = sum(1 for w in words if w in singles)
+    for phrase in phrases:
+        n = len(phrase)
+        count += sum(
+            1 for i in range(len(sequence) - n + 1)
+            if tuple(sequence[i : i + n]) == phrase
+        )
+    return count
+
+
+_FORMAL_MARKERS, _FORMAL_PHRASES = _split_markers(
+    _FORMALITY_DATA.get("formal_markers", [])
+)
+_INFORMAL_MARKERS, _INFORMAL_PHRASES = _split_markers(
+    _FORMALITY_DATA.get("informal_markers", [])
+)
 
 _PERSIAN_COMPOUNDS: Set[str] = {
     s.lower() for s in _GENRE_DATA.get("persian_compounds", [])
@@ -75,8 +124,16 @@ class GenreAnalyzer:
             doc.genre_scores = {}
             return doc
 
-        formal_count = sum(1 for t in tokens_lower if t in _FORMAL_MARKERS)
-        informal_count = sum(1 for t in tokens_lower if t in _INFORMAL_MARKERS)
+        words = [_fold(t) for t in tokens_lower]
+        sequence = [
+            _fold(t) for t in doc.tokenized.tokens if any(c.isalnum() for c in t)
+        ]
+        formal_count = _count_markers(
+            words, sequence, _FORMAL_MARKERS, _FORMAL_PHRASES
+        )
+        informal_count = _count_markers(
+            words, sequence, _INFORMAL_MARKERS, _INFORMAL_PHRASES
+        )
 
         if formal_count == 0 and informal_count == 0:
             doc.register = "unknown"

@@ -339,3 +339,30 @@ class TestSimilarityAnalyzer:
         for doc in result:
             if doc.similarity_vector:
                 assert all(math.isfinite(v) for v in doc.similarity_vector)
+
+
+class TestGenreMarkerMatching:
+    """Markers that aren't a single plain word used to be unmatchable."""
+
+    @staticmethod
+    def _analyze(text):
+        from ottominer.analyzers.base import AnalyzedDocument
+        from ottominer.analyzers.genre import GenreAnalyzer
+        from ottominer.analyzers.tokenizer import OttomanTokenizer
+
+        doc = AnalyzedDocument(tokenized=OttomanTokenizer().tokenize("x", text))
+        return GenreAnalyzer().analyze(doc)
+
+    def test_multi_word_formal_marker(self):
+        doc = self._analyze("Bu hususu arz ederim.")
+        assert doc.genre_scores["formal_marker_count"] >= 1
+        assert doc.register == "formal"
+
+    def test_multi_word_informal_marker(self):
+        # two-word informal marker from formality.json
+        doc = self._analyze("Ne haber?")
+        assert doc.genre_scores["informal_marker_count"] == 1
+
+    def test_circumflex_insensitive(self):
+        # formality.json spells it "hünkâr"; texts often drop the circumflex
+        assert self._analyze("hünkar").genre_scores["formal_marker_count"] == 1
