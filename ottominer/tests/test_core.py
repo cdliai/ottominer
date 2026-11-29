@@ -75,3 +75,13 @@ def test_unwritable_home_does_not_break_import(tmp_path, monkeypatch):
     monkeypatch.setenv("OTTOMINER_HOME", str(blocker / "home"))
     with pytest.warns(RuntimeWarning, match="OTTOMINER_HOME"):
         Environment()
+
+
+def test_relative_ottominer_home_is_made_absolute(tmp_path, monkeypatch):
+    from ottominer.core.environment import Environment
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OTTOMINER_HOME", "rel-home")
+    e = Environment()
+    assert e.USER_DIR.is_absolute()
+    assert e.USER_DIR == (tmp_path / "rel-home").resolve()

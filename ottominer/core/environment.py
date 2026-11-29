@@ -19,7 +19,7 @@ class Environment:
         # Override with OTTOMINER_HOME.
         self.USER_DIR = Path(
             os.environ.get('OTTOMINER_HOME') or Path.home() / '.ottominer'
-        ).expanduser()
+        ).expanduser().resolve()
         self.OUTPUT_DIR = self.USER_DIR / 'output'
         self.CACHE_DIR = self.USER_DIR / 'cache'
         self.LOG_DIR = self.USER_DIR / 'logs'

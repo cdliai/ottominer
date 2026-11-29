@@ -97,8 +97,8 @@ ottominer/
 - **Command-line arguments**: see `ottominer <command> --help`.
 - **Configuration file**: `~/.ottominer/config/config.json`, created with defaults on first run.
 - **`OTTOMINER_HOME`**: where ottominer keeps its config, logs and cache
-  (default `~/.ottominer`). Nothing is written inside the installed package, so
-  read-only installs work.
+  (default `~/.ottominer`). Logs, cache and output are never written inside the
+  installed package, so read-only installs work.
 
 ## Development and Testing
 
