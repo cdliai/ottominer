@@ -33,8 +33,8 @@ def calculate_metrics(ground_truth: str, extracted: str) -> Tuple[float, float]:
     if not extracted:
         extracted = ""
         
-    gt_clean = ground_truth.strip().replace("\\n", " ")
-    ext_clean = extracted.strip().replace("\\n", " ")
+    gt_clean = ground_truth.strip().replace("\n", " ")
+    ext_clean = extracted.strip().replace("\n", " ")
     
     # Character Error Rate (CER)
     char_distance = levenshtein_distance(gt_clean, ext_clean)
@@ -117,7 +117,7 @@ def run_benchmark():
     cer, wer = calculate_metrics(ground_truth_text, extracted_text)
     
     # 5. Report Results
-    print("\\n" + "="*50)
+    print("\n" + "="*50)
     print(" " * 15 + "BENCHMARK RESULTS")
     print("="*50)
     print(f"Pace (Time Taken):      {time_elapsed:.3f} seconds")
