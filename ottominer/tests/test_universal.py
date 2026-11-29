@@ -17,9 +17,9 @@ class TestUniversalVDI:
 
     @patch("ottominer.extractors.universal._run_ocr_backend_sync")
     def test_process_page_async_high_confidence(self, mock_ocr, tmp_path):
-        import fitz
+        import pymupdf
         pdf_path = tmp_path / "dummy.pdf"
-        doc = fitz.open()
+        doc = pymupdf.open()
         doc.new_page()
         doc.save(str(pdf_path))
         doc.close()
@@ -35,9 +35,9 @@ class TestUniversalVDI:
 
     @patch("ottominer.extractors.universal._run_ocr_backend_sync")
     def test_process_page_async_low_confidence(self, mock_ocr, tmp_path):
-        import fitz
+        import pymupdf
         pdf_path = tmp_path / "dummy.pdf"
-        doc = fitz.open()
+        doc = pymupdf.open()
         doc.new_page()
         doc.save(str(pdf_path))
         doc.close()
@@ -61,8 +61,8 @@ class TestUniversalVDI:
 
 
 def _blank_pdf(path, pages=2):
-    import fitz
-    doc = fitz.open()
+    import pymupdf
+    doc = pymupdf.open()
     for _ in range(pages):
         doc.new_page()
     doc.save(str(path))

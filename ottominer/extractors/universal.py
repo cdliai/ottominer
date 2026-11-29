@@ -3,7 +3,7 @@ import logging
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional, List, Union, Dict
-import fitz  # PyMuPDF
+import pymupdf
 import tempfile
 import os
 
@@ -94,9 +94,9 @@ class UniversalVDI(BaseExtractor):
 
     def _crop_pdf_page(self, pdf_path: str, bbox: list) -> str:
         """Create a temporary PDF containing only the cropped bounding box area."""
-        doc = fitz.open(pdf_path)
+        doc = pymupdf.open(pdf_path)
         page = doc[0]
-        rect = fitz.Rect(*bbox)
+        rect = pymupdf.Rect(*bbox)
         # Ensure cropbox doesn't exceed mediabox
         rect.intersect(page.rect)
         page.set_cropbox(rect)
@@ -251,14 +251,14 @@ class UniversalVDI(BaseExtractor):
 
     def _split_pdf_to_pages(self, file_path: Path) -> List[str]:
         """Split a PDF into single-page temporary PDFs."""
-        doc = fitz.open(str(file_path))
+        doc = pymupdf.open(str(file_path))
         page_paths = []
         
         # Create a temp dir for this document
         temp_dir = Path(tempfile.mkdtemp(prefix="ottominer_vdi_"))
         
         for i in range(doc.page_count):
-            page_doc = fitz.open()
+            page_doc = pymupdf.open()
             page_doc.insert_pdf(doc, from_page=i, to_page=i)
             page_path = temp_dir / f"page_{i}.pdf"
             page_doc.save(str(page_path))

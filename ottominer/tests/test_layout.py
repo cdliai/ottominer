@@ -1,7 +1,7 @@
 import pytest
 from unittest.mock import patch, MagicMock
 from pathlib import Path
-import fitz
+import pymupdf
 import sys
 
 from ottominer.extractors.layout import LayoutSegmenter
@@ -12,7 +12,7 @@ class TestLayoutSegmenter:
     def test_basic_fallback_segmentation(self, tmp_path):
         # Create a dummy PDF
         pdf_path = tmp_path / "dummy.pdf"
-        doc = fitz.open()
+        doc = pymupdf.open()
         page = doc.new_page()
         page.insert_text((50, 50), "Test Text")
         doc.save(str(pdf_path))
@@ -32,7 +32,7 @@ class TestLayoutSegmenter:
             pytest.skip("DocLING not installed")
             
         pdf_path = tmp_path / "docling_dummy.pdf"
-        doc = fitz.open()
+        doc = pymupdf.open()
         doc.new_page()
         doc.save(str(pdf_path))
         doc.close()

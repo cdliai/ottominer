@@ -1,5 +1,5 @@
 import time
-import fitz
+import pymupdf
 import asyncio
 from pathlib import Path
 from typing import Tuple
@@ -50,14 +50,14 @@ def calculate_metrics(ground_truth: str, extracted: str) -> Tuple[float, float]:
     return cer, wer
 
 def create_synthetic_pdf(text: str, output_path: str):
-    """Create a purely image-based PDF using PyMuPDF (fitz) for benchmarking OCR."""
+    """Create a purely image-based PDF using PyMuPDF for benchmarking OCR."""
     import tempfile
     import os
     
     # Create text PDF first
-    doc_temp = fitz.open()
+    doc_temp = pymupdf.open()
     page = doc_temp.new_page()
-    page.insert_text(fitz.Point(50, 50), text, fontsize=14)
+    page.insert_text(pymupdf.Point(50, 50), text, fontsize=14)
     
     # Render to image
     pix = page.get_pixmap(dpi=150)
@@ -68,7 +68,7 @@ def create_synthetic_pdf(text: str, output_path: str):
     doc_temp.close()
     
     # Create final image-based PDF
-    doc = fitz.open()
+    doc = pymupdf.open()
     img_page = doc.new_page(width=w, height=h)
     img_page.insert_image(img_page.rect, filename=temp_img)
     

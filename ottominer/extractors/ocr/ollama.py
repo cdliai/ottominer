@@ -36,13 +36,13 @@ class OllamaBackend(BaseOCRBackend):
 
         try:
             import ollama
-            import fitz
+            import pymupdf
 
             model = self.config.get("model", "deepseek-ocr")
 
             logger.info(f"Running Ollama OCR ({model}) on {file_path}")
 
-            doc = fitz.open(str(file_path))
+            doc = pymupdf.open(str(file_path))
             texts = []
 
             for page_num in range(doc.page_count):

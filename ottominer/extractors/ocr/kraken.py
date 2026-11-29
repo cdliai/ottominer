@@ -47,7 +47,7 @@ class KrakenBackend(BaseOCRBackend):
             from kraken import pageseg
             from kraken import rpred
             from kraken.lib import models
-            import fitz
+            import pymupdf
 
             model_name = self.config.get("model", "arabic_notalibertal.mlmodel")
 
@@ -61,7 +61,7 @@ class KrakenBackend(BaseOCRBackend):
 
                 model = vgsl.TorchVGSLModel.load_model(model_name)
 
-            doc = fitz.open(str(file_path))
+            doc = pymupdf.open(str(file_path))
             texts = []
 
             for page_num in range(doc.page_count):

@@ -10,6 +10,7 @@ setup(
         'rich>=10.0.0',
         'pyyaml>=6.0.0',
         'psutil>=5.9.0',
+        'pymupdf>=1.24.3',  # imported directly; `import pymupdf` needs 1.24.3+
         'pymupdf4llm>=0.0.17',
         'chardet>=5.0.0',
         'durak-nlp>=0.1.0',

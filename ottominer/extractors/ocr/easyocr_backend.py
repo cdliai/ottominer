@@ -43,13 +43,13 @@ class EasyOCRBackend(BaseOCRBackend):
             return None
 
         try:
-            import fitz
+            import pymupdf
 
             logger.info(f"Running EasyOCR on {file_path}")
 
             reader = self._get_reader()
 
-            doc = fitz.open(str(file_path))
+            doc = pymupdf.open(str(file_path))
             texts = []
 
             for page_num in range(doc.page_count):
