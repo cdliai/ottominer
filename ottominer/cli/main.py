@@ -4,6 +4,8 @@ import logging
 from pathlib import Path
 from typing import List, Optional
 
+from .. import __version__
+
 logger = logging.getLogger(__name__)
 
 
@@ -36,6 +38,9 @@ def create_parser() -> argparse.ArgumentParser:
 
     parser.add_argument(
         "-v", "--verbose", action="store_true", help="Enable verbose output"
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {__version__}"
     )
 
     subparsers = parser.add_subparsers(dest="command", help="Available commands")

@@ -104,3 +104,14 @@ def test_workers_flag_sizes_the_ocr_process_pool():
     # os.cpu_count() may return None in containers
     with patch("ottominer.extractors.universal.os.cpu_count", return_value=None):
         assert UniversalVDI().workers == 1
+
+
+def test_version_flag(capsys):
+    import pytest
+    import ottominer
+    from ottominer.cli.main import main
+
+    with pytest.raises(SystemExit) as exc:
+        main(["--version"])
+    assert exc.value.code == 0
+    assert capsys.readouterr().out.strip() == f"ottominer {ottominer.__version__}"
