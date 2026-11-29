@@ -94,11 +94,11 @@ ottominer/
 
 ## Configuration
 
-Ottoman Miner can be configured through the following methods:
-
-- Command-Line Arguments: Customize settings directly via the CLI.
-- Configuration File: Modify settings in ~/.ottominer/config.json.
-- Environment Variables: Set environment-specific variables for configuration.
+- **Command-line arguments**: see `ottominer <command> --help`.
+- **Configuration file**: `~/.ottominer/config/config.json`, created with defaults on first run.
+- **`OTTOMINER_HOME`**: where ottominer keeps its config, logs and cache
+  (default `~/.ottominer`). Nothing is written inside the installed package, so
+  read-only installs work.
 
 ## Development and Testing
 
