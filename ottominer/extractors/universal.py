@@ -27,6 +27,23 @@ def _run_ocr_backend_sync(backend_name: str, config: dict, file_path: str) -> Op
         return None
 
 
+def _run_in_private_loop(coro):
+    """Run ``coro`` to completion on a fresh loop.
+
+    Unlike asyncio.run(), this never touches the thread's current event loop,
+    so a caller that had set one still has it afterwards.
+    """
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(coro)
+    finally:
+        try:
+            loop.run_until_complete(loop.shutdown_asyncgens())
+            loop.run_until_complete(loop.shutdown_default_executor())
+        finally:
+            loop.close()
+
+
 class UniversalVDI(BaseExtractor):
     """
     Universal Visual Document Intelligence (VDI) Pipeline.
@@ -338,12 +355,12 @@ class UniversalVDI(BaseExtractor):
             asyncio.get_running_loop()
         except RuntimeError:
             # Normal case: no loop running in this thread.
-            return asyncio.run(self._extract_async(path))
+            return _run_in_private_loop(self._extract_async(path))
 
         # Called from inside a running loop (Jupyter, async apps). We can't
         # block on that loop, so run the extraction on a worker thread.
         with ThreadPoolExecutor(max_workers=1) as pool:
-            return pool.submit(asyncio.run, self._extract_async(path)).result()
+            return pool.submit(_run_in_private_loop, self._extract_async(path)).result()
 
     def batch_extract(self, file_paths: List[Union[str, Path]]) -> Dict[str, str]:
         """Extract multiple PDFs sequentially (each PDF is parallelized internally)."""

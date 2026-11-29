@@ -121,3 +121,25 @@ def test_warns_when_no_ocr_backend_can_run(tmp_path, caplog, monkeypatch):
         assert vdi.extract(pdf) == ""
 
     assert "neither OCR backend can run" in caplog.text
+
+
+def test_extract_leaves_the_callers_event_loop_alone(tmp_path):
+    import warnings
+
+    pdf = _blank_pdf(tmp_path / "one.pdf", pages=1)
+    vdi = UniversalVDI()
+
+    async def fake_page(page_path):
+        return "ok"
+
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        with patch.object(vdi, "_process_page_async", side_effect=fake_page):
+            assert vdi.extract(pdf) == "ok"
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            assert asyncio.get_event_loop() is loop
+    finally:
+        asyncio.set_event_loop(None)
+        loop.close()
