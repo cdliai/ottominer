@@ -100,6 +100,11 @@ def _durak_pipeline(text: str) -> Tuple[List[str], List[str], List[Tuple[int, in
     return tokens, lemmas, offsets
 
 
+def _has_word_char(token: str) -> bool:
+    """True unless the token is made only of punctuation/symbols."""
+    return any(ch.isalnum() for ch in token)
+
+
 class OttomanTokenizer:
     """
     Tokenizer for Ottoman Turkish text.
@@ -149,7 +154,12 @@ class OttomanTokenizer:
             tokens, offsets = _regex_tokenize(text)
             lemmas = tokens[:]
 
-        filtered = [t for t in tokens if t.lower() not in self.stopwords]
+        # filtered_tokens feeds the analyzers' density scores and the report's
+        # word-frequency charts, so drop pure punctuation along with stopwords.
+        filtered = [
+            t for t in tokens
+            if t.lower() not in self.stopwords and _has_word_char(t)
+        ]
 
         return TokenizedDocument(
             source_path=source_path,

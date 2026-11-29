@@ -56,6 +56,17 @@ class TestTokenizer:
         assert "ve" not in doc.filtered_tokens
         assert "bir" not in doc.filtered_tokens
 
+    def test_punctuation_is_not_a_content_token(self):
+        from ottominer.analyzers.tokenizer import OttomanTokenizer
+
+        tok = OttomanTokenizer()
+        doc = tok.tokenize("test.pdf", "Ferman, 1293 senesinde yazıldı!")
+        assert "," in doc.tokens  # still kept in the full token stream
+        assert "," not in doc.filtered_tokens
+        assert "!" not in doc.filtered_tokens
+        assert "1293" in doc.filtered_tokens
+        assert "ferman" in [t.lower() for t in doc.filtered_tokens]
+
     def test_turkish_characters_preserved(self):
         from ottominer.analyzers.tokenizer import OttomanTokenizer
 
