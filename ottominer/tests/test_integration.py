@@ -225,9 +225,9 @@ class TestOttominerIntegration(unittest.TestCase):
         config_file = env.CONFIG_DIR / 'config.json'
         self.assertTrue(config_file.exists())
         
-        # Test log directory
-        log_dir = env.PROJECT_ROOT / 'logs'
-        self.assertTrue(log_dir.exists())
+        # Test log directory (per-user, not inside the package)
+        self.assertTrue(env.LOG_DIR.exists())
+        self.assertNotEqual(env.LOG_DIR.parent, env.PROJECT_ROOT)
 
     def test_progress_tracking(self):
         """Test progress tracking integration"""

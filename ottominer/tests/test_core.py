@@ -34,7 +34,7 @@ class TestCore(unittest.TestCase):
         self.assertEqual(env.CLI_DIR, env.PROJECT_ROOT / 'cli')
         self.assertEqual(env.CORE_DIR, env.PROJECT_ROOT / 'core')
         self.assertEqual(env.FDATA_DIR, env.PROJECT_ROOT / 'fdata')
-        self.assertEqual(env.OUTPUT_DIR, env.PROJECT_ROOT / 'output')
+        self.assertEqual(env.OUTPUT_DIR, env.USER_DIR / 'output')
         
     def test_data_manager(self):
         """Test data manager functionality"""
@@ -53,3 +53,25 @@ class TestCore(unittest.TestCase):
         # Verify retrieval works
         retrieved = data_manager.get_markers('test_category', 'test_subcategory')
         self.assertEqual(retrieved, test_data)
+
+def test_writable_dirs_live_outside_the_package(tmp_path, monkeypatch):
+    """Nothing should be created inside the installed package directory."""
+    from ottominer.core.environment import Environment
+
+    monkeypatch.setenv("OTTOMINER_HOME", str(tmp_path / "home"))
+    e = Environment()
+    for d in (e.OUTPUT_DIR, e.CACHE_DIR, e.LOG_DIR, e.CONFIG_DIR):
+        assert d.exists()
+        assert tmp_path in d.parents
+        assert e.PROJECT_ROOT not in d.parents
+
+
+def test_unwritable_home_does_not_break_import(tmp_path, monkeypatch):
+    import pytest
+    from ottominer.core.environment import Environment
+
+    blocker = tmp_path / "not-a-dir"
+    blocker.write_text("")  # mkdir under a file fails with an OSError
+    monkeypatch.setenv("OTTOMINER_HOME", str(blocker / "home"))
+    with pytest.warns(RuntimeWarning, match="OTTOMINER_HOME"):
+        Environment()
