@@ -7,6 +7,24 @@ from typing import List, Optional
 logger = logging.getLogger(__name__)
 
 
+OCR_BACKEND_CHOICES = ["auto", "kraken", "tesseract", "easyocr", "ollama", "mistral"]
+
+
+def _vdi_config(args) -> dict:
+    """Build the UniversalVDI config from extract/run CLI arguments."""
+    backend = args.ocr_backend if args.ocr_backend != "auto" else "kraken"
+    stream_a_config = {}
+    if backend == "ollama" and getattr(args, "ocr_model", None):
+        stream_a_config["model"] = args.ocr_model
+    return {
+        "vdi": {
+            "stream_a": backend,
+            "stream_b": "mistral",
+            "stream_a_config": stream_a_config,
+        }
+    }
+
+
 def create_parser() -> argparse.ArgumentParser:
     """Create the main argument parser with subcommands."""
     parser = argparse.ArgumentParser(
@@ -49,9 +67,9 @@ def _add_extract_subparser(subparsers):
     )
     extract_parser.add_argument(
         "--ocr-backend",
-        choices=["auto", "surya", "ollama"],
+        choices=OCR_BACKEND_CHOICES,
         default="auto",
-        help="OCR backend to use (default: auto)",
+        help="OCR backend for scanned pages (default: auto = kraken)",
     )
     extract_parser.add_argument(
         "--ocr-model",
@@ -152,9 +170,9 @@ def _add_run_subparser(subparsers):
     )
     run_parser.add_argument(
         "--ocr-backend",
-        choices=["auto", "surya", "ollama"],
+        choices=OCR_BACKEND_CHOICES,
         default="auto",
-        help="OCR backend to use (default: auto)",
+        help="OCR backend for scanned pages (default: auto = kraken)",
     )
     run_parser.add_argument(
         "--html", action="store_true", default=True, help="Generate HTML report"
@@ -175,15 +193,7 @@ def cmd_extract(args) -> int:
     output_dir = args.output
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    config = {
-        "vdi": {
-            "stream_a": args.ocr_backend if args.ocr_backend != "auto" else "kraken",
-            "stream_b": "mistral",
-            "stream_a_config": {
-                "model": args.ocr_model,
-            },
-        }
-    }
+    config = _vdi_config(args)
 
     pdf_files = _collect_pdf_files(input_path)
     if not pdf_files:
@@ -330,13 +340,8 @@ def cmd_run(args) -> int:
     else:
         analyzers = [a.strip() for a in args.analyzers.split(",")]
 
-    config = {
-        "pdf_extraction": {
-            "ocr_backend": args.ocr_backend,
-            "enable_ocr": args.ocr,
-            "workers": args.workers,
-        }
-    }
+    # Pipeline hands this straight to UniversalVDI, which reads the "vdi" key
+    config = _vdi_config(args)
 
     print(f"Processing {len(pdf_files)} PDF(s)...")
 

@@ -53,3 +53,28 @@ def test_extract_output_can_be_analyzed(sample_pdf, tmp_path):
     # re-running on the same folder should pick sample.json, not analyze twice
     from ottominer.cli.main import _collect_analyze_inputs
     assert [p.name for p in _collect_analyze_inputs(out)] == ["sample.json"]
+
+
+def test_ocr_backend_choices_are_real_backends():
+    from ottominer.cli.main import OCR_BACKEND_CHOICES
+    from ottominer.extractors.ocr import get_backend
+
+    for name in OCR_BACKEND_CHOICES:
+        if name != "auto":
+            get_backend(name)  # raises ValueError for unknown names
+
+
+def test_run_passes_ocr_backend_to_extractor():
+    from ottominer.cli.main import create_parser, _vdi_config
+    from ottominer.extractors.universal import UniversalVDI
+
+    args = create_parser().parse_args(["run", "-i", "x.pdf", "--ocr-backend", "tesseract"])
+    vdi = UniversalVDI(_vdi_config(args))
+    assert vdi.stream_a_name == "tesseract"
+
+    args = create_parser().parse_args(
+        ["extract", "-i", "x.pdf", "--ocr-backend", "ollama", "--ocr-model", "llava"]
+    )
+    vdi = UniversalVDI(_vdi_config(args))
+    assert vdi.stream_a_name == "ollama"
+    assert vdi.stream_a_config == {"model": "llava"}
