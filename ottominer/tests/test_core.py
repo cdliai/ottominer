@@ -38,8 +38,13 @@ class TestCore(unittest.TestCase):
         
     def test_data_manager(self):
         """Test data manager functionality"""
-        # Test data loading
-        data_manager.load_data()
+        # Test data loading. Use a scratch copy so the test never writes
+        # into the packaged fdata/core_data.json.
+        tmp_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp_dir, ignore_errors=True)
+        scratch = tmp_dir / 'core_data.json'
+        shutil.copy(env.FDATA_DIR / 'core_data.json', scratch)
+        data_manager.load_data(scratch)
         
         # Test that we can add and retrieve markers
         test_data = {'test_marker1', 'test_marker2'}
