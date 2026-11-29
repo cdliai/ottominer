@@ -3,8 +3,8 @@ from setuptools import setup, find_packages
 setup(
     name="ottominer",
     version="0.1.0",
-    packages=find_packages(),
-    include_package_data=True,
+    packages=find_packages(include=["ottominer", "ottominer.*"]),
+    package_data={"ottominer": ["fdata/*.json"]},
     python_requires='>=3.8',
     install_requires=[
         'rich>=10.0.0',
