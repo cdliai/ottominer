@@ -5,7 +5,7 @@ setup(
     version="0.1.0",
     packages=find_packages(include=["ottominer", "ottominer.*"]),
     package_data={"ottominer": ["fdata/*.json"]},
-    python_requires='>=3.8',
+    python_requires='>=3.9',
     install_requires=[
         'rich>=10.0.0',
         'pyyaml>=6.0.0',
