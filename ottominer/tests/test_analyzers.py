@@ -77,6 +77,36 @@ class TestTokenizer:
         spans = [text[s:e] for s, e in doc.offsets]
         assert spans == ["Sultan", "Mehmed", "İstanbul'a", "geldi"]
 
+    def test_offsets_survive_durak_cleaning(self):
+        import unicodedata
+        from ottominer.analyzers.tokenizer import OttomanTokenizer
+
+        tok = OttomanTokenizer()
+        # curly apostrophes (durak straightens them), repeated words
+        text = "İstanbul’a vardı. Sonra İstanbul’a vardı"
+        doc = tok.tokenize("x", text)
+        assert [text[s:e] for s, e in doc.offsets if e > s] == [
+            "İstanbul’a", "vardı", ".", "Sonra", "İstanbul’a", "vardı"
+        ]
+        # decomposed (NFD) input
+        nfd = unicodedata.normalize("NFD", "Paşa şehre geldi")
+        doc = tok.tokenize("x", nfd)
+        assert [unicodedata.normalize("NFC", nfd[s:e]) for s, e in doc.offsets] == [
+            "Paşa", "şehre", "geldi"
+        ]
+
+    def test_offsets_never_go_backwards(self):
+        from ottominer.analyzers.tokenizer import OttomanTokenizer
+
+        # durak shortens "çoook" to "çook"; it must not be matched to the
+        # earlier "çook" and drag the following tokens back with it
+        text = "çook iyi, sonra çoook iyi"
+        doc = OttomanTokenizer().tokenize("x", text)
+        starts = [s for s, _ in doc.offsets]
+        assert starts == sorted(starts)
+        assert text[slice(*doc.offsets[-1])] == "iyi"
+        assert doc.offsets[-1][0] > text.index("sonra")
+
     def test_turkish_characters_preserved(self):
         from ottominer.analyzers.tokenizer import OttomanTokenizer
 
