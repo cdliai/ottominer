@@ -180,7 +180,7 @@ class UniversalVDI(BaseExtractor):
             elif res and res.strip():
                 valid_texts.append(res.strip())
                 
-        return "\\n\\n".join(valid_texts)
+        return "\n\n".join(valid_texts)
 
     async def _process_page_async(self, page_pdf_path: str) -> Optional[str]:
         """
@@ -304,7 +304,7 @@ class UniversalVDI(BaseExtractor):
         # Combine texts and normalize to NFC for strict diacritic preservation
         import unicodedata
         valid_texts = [t for t in results if t is not None]
-        combined_text = "\\n\\n".join(valid_texts)
+        combined_text = "\n\n".join(valid_texts)
         return unicodedata.normalize("NFC", combined_text)
 
     def extract(self, file_path: Union[str, Path]) -> str:
@@ -312,12 +312,15 @@ class UniversalVDI(BaseExtractor):
         path = self.validate_file(file_path)
         
         try:
-            loop = asyncio.get_event_loop()
+            asyncio.get_running_loop()
         except RuntimeError:
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            
-        return loop.run_until_complete(self._extract_async(path))
+            # Normal case: no loop running in this thread.
+            return asyncio.run(self._extract_async(path))
+
+        # Called from inside a running loop (Jupyter, async apps). We can't
+        # block on that loop, so run the extraction on a worker thread.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(asyncio.run, self._extract_async(path)).result()
 
     def batch_extract(self, file_paths: List[Union[str, Path]]) -> Dict[str, str]:
         """Extract multiple PDFs sequentially (each PDF is parallelized internally)."""

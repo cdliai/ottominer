@@ -58,3 +58,43 @@ class TestUniversalVDI:
         result = asyncio.run(vdi._process_page_async(str(pdf_path)))
         
         assert result == "Good stream B text."
+
+
+def _blank_pdf(path, pages=2):
+    import fitz
+    doc = fitz.open()
+    for _ in range(pages):
+        doc.new_page()
+    doc.save(str(path))
+    doc.close()
+    return path
+
+
+class TestUniversalVDIExtract:
+
+    def test_pages_are_joined_with_real_newlines(self, tmp_path):
+        pdf = _blank_pdf(tmp_path / "two_pages.pdf")
+        vdi = UniversalVDI()
+
+        async def fake_page(page_path):
+            return "page one" if page_path.endswith("page_0.pdf") else "page two"
+
+        with patch.object(vdi, "_process_page_async", side_effect=fake_page):
+            text = vdi.extract(pdf)
+
+        assert text == "page one\n\npage two"
+        assert "\\n" not in text
+
+    def test_extract_works_inside_running_event_loop(self, tmp_path):
+        # e.g. calling the sync API from a Jupyter cell
+        pdf = _blank_pdf(tmp_path / "one_page.pdf", pages=1)
+        vdi = UniversalVDI()
+
+        async def fake_page(page_path):
+            return "ok"
+
+        async def caller():
+            return vdi.extract(pdf)
+
+        with patch.object(vdi, "_process_page_async", side_effect=fake_page):
+            assert asyncio.run(caller()) == "ok"
