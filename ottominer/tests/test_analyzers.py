@@ -67,6 +67,16 @@ class TestTokenizer:
         assert "1293" in doc.filtered_tokens
         assert "ferman" in [t.lower() for t in doc.filtered_tokens]
 
+    def test_offsets_index_the_original_text(self):
+        from ottominer.analyzers.tokenizer import OttomanTokenizer
+
+        # durak collapses whitespace and lowercases (İ -> i), but offsets
+        # must still point into raw_text, not into the cleaned string
+        text = "Sultan\nMehmed  İstanbul'a   geldi"
+        doc = OttomanTokenizer().tokenize("test.pdf", text)
+        spans = [text[s:e] for s, e in doc.offsets]
+        assert spans == ["Sultan", "Mehmed", "İstanbul'a", "geldi"]
+
     def test_turkish_characters_preserved(self):
         from ottominer.analyzers.tokenizer import OttomanTokenizer
 

@@ -54,6 +54,24 @@ def _regex_tokenize(text: str) -> Tuple[List[str], List[Tuple[int, int]]]:
     return tokens, offsets
 
 
+def _fold_case(text: str) -> str:
+    """Lowercase with Turkish dotted/dotless I, keeping the string length.
+
+    str.lower() turns "İ" into two code points ("i" + combining dot), which
+    would shift every offset after it.
+    """
+    out = []
+    for ch in text:
+        if ch == "İ":
+            out.append("i")
+        elif ch == "I":
+            out.append("ı")
+        else:
+            low = ch.lower()
+            out.append(low if len(low) == 1 else ch)
+    return "".join(out)
+
+
 def _compute_offsets(text: str, tokens: List[str]) -> List[Tuple[int, int]]:
     """
     Given a text and a list of tokens (strings), find each token's character
@@ -62,9 +80,9 @@ def _compute_offsets(text: str, tokens: List[str]) -> List[Tuple[int, int]]:
     """
     offsets = []
     cursor = 0
-    text_lower = text.lower()
+    text_lower = _fold_case(text)
     for tok in tokens:
-        tok_lower = tok.lower()
+        tok_lower = _fold_case(tok)
         idx = text_lower.find(tok_lower, cursor)
         if idx == -1:
             # Token not found from cursor — search from beginning as fallback
@@ -92,9 +110,10 @@ def _durak_pipeline(text: str) -> Tuple[List[str], List[str], List[Tuple[int, in
     """
     cleaned = durak_clean(text)
     tokens: List[str] = durak_tokenize(cleaned)
-    # Compute character offsets against the cleaned (lowercased) text so that
-    # the sequential scan works correctly.
-    offsets = _compute_offsets(cleaned, tokens)
+    # Offsets must index the original text (that's what TokenizedDocument
+    # stores as raw_text). clean_text collapses whitespace and strips markup,
+    # so spans measured on the cleaned string drift away from the original.
+    offsets = _compute_offsets(text, tokens)
     # No Lemmatizer available in this durak version — use surface forms.
     lemmas = tokens[:]
     return tokens, lemmas, offsets
