@@ -83,7 +83,10 @@ def _add_extract_subparser(subparsers):
         help="Ollama model for OCR (default: deepseek-ocr)",
     )
     extract_parser.add_argument(
-        "--workers", type=int, default=4, help="Number of parallel workers (default: 4)"
+        "--workers",
+        type=int,
+        default=None,
+        help="Number of OCR worker processes (default: half the CPU cores)",
     )
 
 
@@ -193,7 +196,10 @@ def _add_run_subparser(subparsers):
         "--dpi", type=int, default=300, help="DPI for static figures (default: 300)"
     )
     run_parser.add_argument(
-        "--workers", type=int, default=4, help="Number of parallel workers (default: 4)"
+        "--workers",
+        type=int,
+        default=None,
+        help="Number of OCR worker processes (default: half the CPU cores)",
     )
 
 

@@ -105,6 +105,12 @@ def test_workers_flag_sizes_the_ocr_process_pool():
     with patch("ottominer.extractors.universal.os.cpu_count", return_value=None):
         assert UniversalVDI().workers == 1
 
+    # no flag, 0 or a negative value -> default of half the CPUs
+    with patch("ottominer.extractors.universal.os.cpu_count", return_value=8):
+        for argv in ([], ["--workers", "0"], ["--workers", "-2"]):
+            args = create_parser().parse_args(["extract", "-i", "x.pdf", *argv])
+            assert UniversalVDI(_vdi_config(args)).workers == 4
+
 
 def test_version_flag(capsys):
     import pytest

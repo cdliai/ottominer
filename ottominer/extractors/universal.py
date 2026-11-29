@@ -71,7 +71,10 @@ class UniversalVDI(BaseExtractor):
         self.layout_segmenter = LayoutSegmenter()
         
         # os.cpu_count() can return None (some containers), so don't divide it blindly
-        self.workers = int(self.config.get("workers") or max(1, (os.cpu_count() or 2) // 2))
+        workers = self.config.get("workers")
+        if not isinstance(workers, int) or workers < 1:
+            workers = max(1, (os.cpu_count() or 2) // 2)
+        self.workers = workers
         self.process_pool = ProcessPoolExecutor(max_workers=self.workers)
         self.thread_pool = ThreadPoolExecutor(max_workers=4) # For IO bound API calls
 
