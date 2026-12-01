@@ -4,7 +4,28 @@ import logging
 from pathlib import Path
 from typing import List, Optional
 
+from .. import __version__
+
 logger = logging.getLogger(__name__)
+
+
+OCR_BACKEND_CHOICES = ["auto", "kraken", "tesseract", "easyocr", "ollama", "mistral"]
+
+
+def _vdi_config(args) -> dict:
+    """Build the UniversalVDI config from extract/run CLI arguments."""
+    backend = args.ocr_backend if args.ocr_backend != "auto" else "kraken"
+    stream_a_config = {}
+    if backend == "ollama" and getattr(args, "ocr_model", None):
+        stream_a_config["model"] = args.ocr_model
+    return {
+        "vdi": {
+            "stream_a": backend,
+            "stream_b": "mistral",
+            "stream_a_config": stream_a_config,
+            "workers": getattr(args, "workers", None),
+        }
+    }
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -17,6 +38,9 @@ def create_parser() -> argparse.ArgumentParser:
 
     parser.add_argument(
         "-v", "--verbose", action="store_true", help="Enable verbose output"
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {__version__}"
     )
 
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
@@ -49,9 +73,9 @@ def _add_extract_subparser(subparsers):
     )
     extract_parser.add_argument(
         "--ocr-backend",
-        choices=["auto", "surya", "ollama"],
+        choices=OCR_BACKEND_CHOICES,
         default="auto",
-        help="OCR backend to use (default: auto)",
+        help="OCR backend for scanned pages (default: auto = kraken)",
     )
     extract_parser.add_argument(
         "--ocr-model",
@@ -59,7 +83,10 @@ def _add_extract_subparser(subparsers):
         help="Ollama model for OCR (default: deepseek-ocr)",
     )
     extract_parser.add_argument(
-        "--workers", type=int, default=4, help="Number of parallel workers (default: 4)"
+        "--workers",
+        type=int,
+        default=None,
+        help="Number of OCR worker processes (default: half the CPU cores)",
     )
 
 
@@ -71,7 +98,7 @@ def _add_analyze_subparser(subparsers):
         "--input",
         type=Path,
         required=True,
-        help="Input JSON file or directory from extract",
+        help="Text (.txt) or JSON file, or a directory of them, from extract",
     )
     analyze_parser.add_argument(
         "-o",
@@ -114,9 +141,9 @@ def _add_visualize_subparser(subparsers):
     )
     visualize_parser.add_argument(
         "--html",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         default=True,
-        help="Generate HTML report (default: True)",
+        help="Generate HTML report (default: on; --no-html to skip)",
     )
     visualize_parser.add_argument(
         "--figures", action="store_true", help="Generate static figures (PNG/PDF)"
@@ -152,18 +179,27 @@ def _add_run_subparser(subparsers):
     )
     run_parser.add_argument(
         "--ocr-backend",
-        choices=["auto", "surya", "ollama"],
+        choices=OCR_BACKEND_CHOICES,
         default="auto",
-        help="OCR backend to use (default: auto)",
+        help="OCR backend for scanned pages (default: auto = kraken)",
     )
     run_parser.add_argument(
-        "--html", action="store_true", default=True, help="Generate HTML report"
+        "--html",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Generate HTML report (default: on; --no-html to skip)",
     )
     run_parser.add_argument(
         "--figures", action="store_true", help="Generate static figures"
     )
     run_parser.add_argument(
-        "--workers", type=int, default=4, help="Number of parallel workers (default: 4)"
+        "--dpi", type=int, default=300, help="DPI for static figures (default: 300)"
+    )
+    run_parser.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="Number of OCR worker processes (default: half the CPU cores)",
     )
 
 
@@ -175,15 +211,7 @@ def cmd_extract(args) -> int:
     output_dir = args.output
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    config = {
-        "vdi": {
-            "stream_a": args.ocr_backend if args.ocr_backend != "auto" else "kraken",
-            "stream_b": "mistral",
-            "stream_a_config": {
-                "model": args.ocr_model,
-            },
-        }
-    }
+    config = _vdi_config(args)
 
     pdf_files = _collect_pdf_files(input_path)
     if not pdf_files:
@@ -225,33 +253,43 @@ def cmd_analyze(args) -> int:
     else:
         analyzers = [a.strip() for a in args.analyzers.split(",")]
 
-    json_files = _collect_json_files(input_path)
-    if not json_files:
-        print(f"No JSON files found in {input_path}")
-        print("Run 'ottominer extract' first or provide JSON output.")
+    input_files = _collect_analyze_inputs(input_path)
+    if not input_files:
+        print(f"No .txt or .json files found in {input_path}")
+        print("Run 'ottominer extract' first or provide its output.")
         return 1
 
-    print(f"Analyzing {len(json_files)} document(s)...")
-
-    docs = []
-    for jf in json_files:
-        try:
-            data = json.loads(jf.read_text(encoding="utf-8"))
-            tok = TokenizedDocument(
-                source_path=data.get("source_path", str(jf)),
-                raw_text=data.get("raw_text", ""),
-                tokens=data.get("tokens", []),
-                lemmas=data.get("lemmas", []),
-                offsets=[tuple(o) for o in data.get("offsets", [])],
-                filtered_tokens=data.get("filtered_tokens", []),
-            )
-            docs.append(AnalyzedDocument(tokenized=tok))
-        except Exception as e:
-            print(f"Warning: Could not load {jf}: {e}")
+    print(f"Analyzing {len(input_files)} document(s)...")
 
     pipeline = Pipeline(
         output_dir=output_dir, analyzers=analyzers, use_embeddings=args.embeddings
     )
+
+    docs = []
+    for f in input_files:
+        try:
+            if f.suffix.lower() == ".txt":
+                data = {"raw_text": f.read_text(encoding="utf-8")}
+            else:
+                data = json.loads(f.read_text(encoding="utf-8"))
+
+            source_path = data.get("source_path", str(f))
+            raw_text = data.get("raw_text", "")
+            if data.get("tokens"):
+                tok = TokenizedDocument(
+                    source_path=source_path,
+                    raw_text=raw_text,
+                    tokens=data.get("tokens", []),
+                    lemmas=data.get("lemmas", []),
+                    offsets=[tuple(o) for o in data.get("offsets", [])],
+                    filtered_tokens=data.get("filtered_tokens", []),
+                )
+            else:
+                # plain extracted text: tokenize it here
+                tok = pipeline._tokenizer.tokenize(source_path=source_path, text=raw_text)
+            docs.append(AnalyzedDocument(tokenized=tok))
+        except Exception as e:
+            print(f"Warning: Could not load {f}: {e}")
 
     for doc in docs:
         pipeline._process_one_direct(doc)
@@ -320,13 +358,8 @@ def cmd_run(args) -> int:
     else:
         analyzers = [a.strip() for a in args.analyzers.split(",")]
 
-    config = {
-        "pdf_extraction": {
-            "ocr_backend": args.ocr_backend,
-            "enable_ocr": args.ocr,
-            "workers": args.workers,
-        }
-    }
+    # Pipeline hands this straight to UniversalVDI, which reads the "vdi" key
+    config = _vdi_config(args)
 
     print(f"Processing {len(pdf_files)} PDF(s)...")
 
@@ -373,6 +406,20 @@ def _collect_pdf_files(path: Path) -> List[Path]:
     return list(path.glob("*.pdf"))
 
 
+def _collect_analyze_inputs(path: Path) -> List[Path]:
+    """Collect extract output (.txt) and/or earlier analysis output (.json).
+
+    When a directory has both ``doc.txt`` and ``doc.json`` (extract and
+    analyze writing to the same folder), the JSON one wins so a document
+    isn't analyzed twice.
+    """
+    if path.is_file():
+        return [path] if path.suffix.lower() in (".txt", ".json") else []
+    by_stem = {f.stem: f for f in sorted(path.glob("*.txt"))}
+    by_stem.update({f.stem: f for f in sorted(path.glob("*.json"))})
+    return [by_stem[k] for k in sorted(by_stem)]
+
+
 def _collect_json_files(path: Path) -> List[Path]:
     """Collect JSON files from a path."""
     if path.is_file():
@@ -385,9 +432,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = create_parser()
     args = parser.parse_args(argv)
 
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO, format="%(message)s"
-    )
+    level = logging.DEBUG if args.verbose else logging.INFO
+    logging.basicConfig(level=level, format="%(message)s")
+
+    # The package logger already has its own console handler; letting it
+    # propagate to the root handler above printed every message twice.
+    from ..utils.logger import setup_logger
+    pkg_logger = setup_logger("ottominer")
+    pkg_logger.setLevel(level)
+    pkg_logger.propagate = False
 
     if args.command is None:
         parser.print_help()

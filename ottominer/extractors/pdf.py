@@ -4,7 +4,7 @@ import pymupdf4llm
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import logging
 import os
-import fitz
+import pymupdf
 
 from ..utils.logger import setup_logger
 from ..utils.progress import ProgressTracker
@@ -165,7 +165,7 @@ class PDFExtractor(BaseExtractor):
     def _get_page_count(self, file_path: Path) -> int:
         """Get PDF page count."""
         try:
-            doc = fitz.open(str(file_path))
+            doc = pymupdf.open(str(file_path))
             count = doc.page_count
             doc.close()
             return count

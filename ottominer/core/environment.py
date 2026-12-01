@@ -1,40 +1,53 @@
 from pathlib import Path
 import os
 import json
+import warnings
 from typing import Dict, Any, Optional
 
 class Environment:
     """Environment configuration for Ottoman Miner"""
     
     def __init__(self):
-        # Base directories
+        # Package directories (read-only once installed)
         self.PROJECT_ROOT = Path(__file__).parent.parent
         self.CLI_DIR = self.PROJECT_ROOT / 'cli'
         self.CORE_DIR = self.PROJECT_ROOT / 'core'
         self.FDATA_DIR = self.PROJECT_ROOT / 'fdata'
-        self.OUTPUT_DIR = self.PROJECT_ROOT / 'output'
-        self.CACHE_DIR = self.PROJECT_ROOT / 'cache'
-        self.LOG_DIR = self.PROJECT_ROOT / 'logs'
-        
-        # CLI specific directories
-        self.COMPLETION_DIR = Path.home() / '.ottominer' / 'completion'
-        self.CONFIG_DIR = Path.home() / '.ottominer' / 'config'
-        
+
+        # Everything ottominer writes goes under a per-user directory, not
+        # into the installed package (site-packages may be read-only).
+        # Override with OTTOMINER_HOME.
+        self.USER_DIR = Path(
+            os.environ.get('OTTOMINER_HOME') or Path.home() / '.ottominer'
+        ).expanduser().resolve()
+        self.OUTPUT_DIR = self.USER_DIR / 'output'
+        self.CACHE_DIR = self.USER_DIR / 'cache'
+        self.LOG_DIR = self.USER_DIR / 'logs'
+        self.COMPLETION_DIR = self.USER_DIR / 'completion'
+        self.CONFIG_DIR = self.USER_DIR / 'config'
+
         # Ensure critical directories exist
         self._ensure_directories()
-    
+
     def _ensure_directories(self):
-        """Ensure all required directories exist"""
+        """Create the per-user directories; never fail the import over it."""
         for directory in [
-            self.FDATA_DIR,
             self.OUTPUT_DIR,
             self.COMPLETION_DIR,
             self.CONFIG_DIR,
             self.CACHE_DIR,
             self.LOG_DIR
         ]:
-            directory.mkdir(parents=True, exist_ok=True)
-    
+            try:
+                directory.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                warnings.warn(
+                    f"ottominer: could not create {directory} ({e}); "
+                    "set OTTOMINER_HOME to a writable directory",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+
     def setup_cli(self) -> bool:
         """Setup CLI environment"""
         try:

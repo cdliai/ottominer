@@ -7,9 +7,11 @@ import logging
 import time
 from typing import Union, Optional, Dict, Any
 
+from ..core.environment import env
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_CACHE_DIR = Path.home() / ".ottominer" / "cache"
+DEFAULT_CACHE_DIR = env.CACHE_DIR  # ~/.ottominer/cache, or under OTTOMINER_HOME
 
 
 def cache_result(cache_dir: Path = Path(".cache"), ttl_hours: int = 24 * 7):

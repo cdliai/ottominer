@@ -56,6 +56,57 @@ class TestTokenizer:
         assert "ve" not in doc.filtered_tokens
         assert "bir" not in doc.filtered_tokens
 
+    def test_punctuation_is_not_a_content_token(self):
+        from ottominer.analyzers.tokenizer import OttomanTokenizer
+
+        tok = OttomanTokenizer()
+        doc = tok.tokenize("test.pdf", "Ferman, 1293 senesinde yazıldı!")
+        assert "," in doc.tokens  # still kept in the full token stream
+        assert "," not in doc.filtered_tokens
+        assert "!" not in doc.filtered_tokens
+        assert "1293" in doc.filtered_tokens
+        assert "ferman" in [t.lower() for t in doc.filtered_tokens]
+
+    def test_offsets_index_the_original_text(self):
+        from ottominer.analyzers.tokenizer import OttomanTokenizer
+
+        # durak collapses whitespace and lowercases (İ -> i), but offsets
+        # must still point into raw_text, not into the cleaned string
+        text = "Sultan\nMehmed  İstanbul'a   geldi"
+        doc = OttomanTokenizer().tokenize("test.pdf", text)
+        spans = [text[s:e] for s, e in doc.offsets]
+        assert spans == ["Sultan", "Mehmed", "İstanbul'a", "geldi"]
+
+    def test_offsets_survive_durak_cleaning(self):
+        import unicodedata
+        from ottominer.analyzers.tokenizer import OttomanTokenizer
+
+        tok = OttomanTokenizer()
+        # curly apostrophes (durak straightens them), repeated words
+        text = "İstanbul’a vardı. Sonra İstanbul’a vardı"
+        doc = tok.tokenize("x", text)
+        assert [text[s:e] for s, e in doc.offsets if e > s] == [
+            "İstanbul’a", "vardı", ".", "Sonra", "İstanbul’a", "vardı"
+        ]
+        # decomposed (NFD) input
+        nfd = unicodedata.normalize("NFD", "Paşa şehre geldi")
+        doc = tok.tokenize("x", nfd)
+        assert [unicodedata.normalize("NFC", nfd[s:e]) for s, e in doc.offsets] == [
+            "Paşa", "şehre", "geldi"
+        ]
+
+    def test_offsets_never_go_backwards(self):
+        from ottominer.analyzers.tokenizer import OttomanTokenizer
+
+        # durak shortens "çoook" to "çook"; it must not be matched to the
+        # earlier "çook" and drag the following tokens back with it
+        text = "çook iyi, sonra çoook iyi"
+        doc = OttomanTokenizer().tokenize("x", text)
+        starts = [s for s, _ in doc.offsets]
+        assert starts == sorted(starts)
+        assert text[slice(*doc.offsets[-1])] == "iyi"
+        assert doc.offsets[-1][0] > text.index("sonra")
+
     def test_turkish_characters_preserved(self):
         from ottominer.analyzers.tokenizer import OttomanTokenizer
 
@@ -328,3 +379,41 @@ class TestSimilarityAnalyzer:
         for doc in result:
             if doc.similarity_vector:
                 assert all(math.isfinite(v) for v in doc.similarity_vector)
+
+
+class TestGenreMarkerMatching:
+    """Markers that aren't a single plain word used to be unmatchable."""
+
+    @staticmethod
+    def _analyze(text):
+        from ottominer.analyzers.base import AnalyzedDocument
+        from ottominer.analyzers.genre import GenreAnalyzer
+        from ottominer.analyzers.tokenizer import OttomanTokenizer
+
+        doc = AnalyzedDocument(tokenized=OttomanTokenizer().tokenize("x", text))
+        return GenreAnalyzer().analyze(doc)
+
+    def test_multi_word_formal_marker(self):
+        doc = self._analyze("Bu hususu arz ederim.")
+        assert doc.genre_scores["formal_marker_count"] >= 1
+        assert doc.register == "formal"
+
+    def test_multi_word_informal_marker(self):
+        # two-word informal marker from formality.json
+        doc = self._analyze("Ne haber?")
+        assert doc.genre_scores["informal_marker_count"] == 1
+
+    def test_circumflex_insensitive(self):
+        # formality.json spells it "hünkâr"; texts often drop the circumflex
+        assert self._analyze("hünkar").genre_scores["formal_marker_count"] == 1
+
+    def test_phrase_words_are_not_counted_twice(self):
+        # "vay", "be", "rica" are single-word markers too
+        doc = self._analyze("vay be")
+        assert doc.genre_scores["informal_marker_count"] == 1
+        doc = self._analyze("Vay be, rica ederim")
+        assert doc.genre_scores["formal_marker_count"] == 1
+        assert doc.genre_scores["informal_marker_count"] == 1
+        assert doc.register == "mixed"
+        # the same word outside a phrase still counts
+        assert self._analyze("rica").genre_scores["formal_marker_count"] == 1

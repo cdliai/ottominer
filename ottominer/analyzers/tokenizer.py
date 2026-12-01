@@ -1,4 +1,5 @@
 import re
+import unicodedata
 import json
 import logging
 from pathlib import Path
@@ -54,27 +55,66 @@ def _regex_tokenize(text: str) -> Tuple[List[str], List[Tuple[int, int]]]:
     return tokens, offsets
 
 
+_APOSTROPHES = {"\u2019": "'", "\u2018": "'", "\u02bc": "'", "`": "'"}
+
+
+def _fold_char(ch: str) -> str:
+    """Lowercase one character the Turkish way, always returning one character."""
+    if ch == "İ":
+        return "i"
+    if ch == "I":
+        return "ı"
+    if ch in _APOSTROPHES:
+        return _APOSTROPHES[ch]
+    low = ch.lower()
+    return low if len(low) == 1 else ch
+
+
+def _fold_with_spans(text: str) -> Tuple[str, List[Tuple[int, int]]]:
+    """Fold ``text`` for matching and remember where each folded char came from.
+
+    durak's cleaning lowercases (İ -> i), straightens curly apostrophes and
+    NFC-normalises, so tokens are searched in a folded copy of the original
+    text. ``spans[k]`` is the (start, end) range in ``text`` that produced
+    folded character ``k``; combining marks are merged into the previous
+    character, which keeps decomposed (NFD) input mappable.
+    """
+    out: List[str] = []
+    spans: List[Tuple[int, int]] = []
+    for i, ch in enumerate(text):
+        if out and unicodedata.combining(ch):
+            composed = unicodedata.normalize("NFC", out[-1] + ch)
+            if len(composed) == 1:
+                out[-1] = composed
+            spans[-1] = (spans[-1][0], i + 1)
+            continue
+        out.append(_fold_char(ch))
+        spans.append((i, i + 1))
+    return "".join(out), spans
+
+
 def _compute_offsets(text: str, tokens: List[str]) -> List[Tuple[int, int]]:
     """
-    Given a text and a list of tokens (strings), find each token's character
-    span in `text` using a sequential scan so offsets never go backwards.
-    Works correctly even when durak lowercases the text.
+    Find each token's character span in the original ``text``.
+
+    Scans forward only, so offsets never go backwards. A token that cleaning
+    changed beyond recognition (e.g. "çoook" -> "çook") gets an empty span at
+    the current position instead of being matched to an earlier word.
     """
-    offsets = []
-    cursor = 0
-    text_lower = text.lower()
+    folded, spans = _fold_with_spans(text)
+    offsets: List[Tuple[int, int]] = []
+    cursor = 0  # position in ``folded``
     for tok in tokens:
-        tok_lower = tok.lower()
-        idx = text_lower.find(tok_lower, cursor)
+        needle, _ = _fold_with_spans(tok)
+        idx = folded.find(needle, cursor) if needle else -1
         if idx == -1:
-            # Token not found from cursor — search from beginning as fallback
-            idx = text_lower.find(tok_lower)
-        if idx == -1:
-            # Still not found; use current cursor as best-effort placeholder
-            idx = cursor
-        end = idx + len(tok)
-        offsets.append((idx, end))
-        cursor = end
+            pos = spans[cursor][0] if cursor < len(spans) else len(text)
+            offsets.append((pos, pos))
+            continue
+        start = spans[idx][0]
+        end = spans[idx + len(needle) - 1][1]
+        offsets.append((start, end))
+        cursor = idx + len(needle)
     return offsets
 
 
@@ -92,12 +132,18 @@ def _durak_pipeline(text: str) -> Tuple[List[str], List[str], List[Tuple[int, in
     """
     cleaned = durak_clean(text)
     tokens: List[str] = durak_tokenize(cleaned)
-    # Compute character offsets against the cleaned (lowercased) text so that
-    # the sequential scan works correctly.
-    offsets = _compute_offsets(cleaned, tokens)
+    # Offsets must index the original text (that's what TokenizedDocument
+    # stores as raw_text). clean_text collapses whitespace and strips markup,
+    # so spans measured on the cleaned string drift away from the original.
+    offsets = _compute_offsets(text, tokens)
     # No Lemmatizer available in this durak version — use surface forms.
     lemmas = tokens[:]
     return tokens, lemmas, offsets
+
+
+def _has_word_char(token: str) -> bool:
+    """True unless the token is made only of punctuation/symbols."""
+    return any(ch.isalnum() for ch in token)
 
 
 class OttomanTokenizer:
@@ -149,7 +195,12 @@ class OttomanTokenizer:
             tokens, offsets = _regex_tokenize(text)
             lemmas = tokens[:]
 
-        filtered = [t for t in tokens if t.lower() not in self.stopwords]
+        # filtered_tokens feeds the analyzers' density scores and the report's
+        # word-frequency charts, so drop pure punctuation along with stopwords.
+        filtered = [
+            t for t in tokens
+            if t.lower() not in self.stopwords and _has_word_char(t)
+        ]
 
         return TokenizedDocument(
             source_path=source_path,

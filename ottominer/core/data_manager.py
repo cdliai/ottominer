@@ -47,7 +47,8 @@ class DataManager:
             
         current_markers = set(self._data[category][subcategory])
         current_markers.update(markers)
-        self._data[category][subcategory] = list(current_markers)
+        # sorted so saving the same markers twice gives an identical file
+        self._data[category][subcategory] = sorted(current_markers)
         self.save_data()  # Auto-save when data changes
 
 

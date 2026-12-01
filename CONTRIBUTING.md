@@ -23,31 +23,30 @@ We use Github Flow, so all code changes happen through pull requests.
 
 ## Development Setup
 
-1. Clone your fork: 
+1. Fork the repo on GitHub, then clone your fork:
 
+```bash
+git clone https://github.com/<your-username>/ottominer.git
+cd ottominer
 ```
-bash
-git clone https://github.com/your-username/ottominer-public.git
-cd ottominer-public
-```
-2. Create a virtual environment:
 
-```
-bash
-python -m venv venv
-source .venv/bin/activate <---#---> On Windows: .venv\Scripts\activate
-```
-3. Install dependencies:
+2. Create and activate a virtual environment:
 
+```bash
+python -m venv .venv
+source .venv/bin/activate      # on Windows: .venv\Scripts\activate
 ```
-bash
-pip install -r requirements.txt
-pip install -e .
-```
-4. Setup pre-commit hooks:
 
+3. Install the package with the development extras:
+
+```bash
+pip install -e ".[dev]"
 ```
-bash
+
+4. Set up the pre-commit hooks:
+
+```bash
+pip install pre-commit
 pre-commit install
 ```
 
@@ -59,33 +58,15 @@ pre-commit install
 ## Testing
 Run the test suite:
 
-```
-bash
+```bash
 python -m pytest
 ```
 
 With coverage:
 
-```
-bash
+```bash
 python -m pytest --cov=ottominer
 ```
 
 ## License
 By contributing, you agree that your contributions will be licensed under its MIT License.
-
-
-.gitignore:
-
-```
-htmlcov/
-.pytest_cache/
-.tox/
-```
-
-5. pre-commit-config.yaml:
-
-```
-ottominer-public/.pre-commit-config.yaml
-```
-

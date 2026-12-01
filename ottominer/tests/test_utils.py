@@ -83,3 +83,14 @@ class TestConfig(TestCase):
         self.patcher.stop()
         import shutil
         shutil.rmtree(self.test_dir)
+
+def test_module_logger_does_not_duplicate_output():
+    import logging
+    log = setup_logger("ottominer.tests.dup_check")
+    # module loggers must not get their own handlers: they propagate to the
+    # package logger, which holds the single console handler
+    assert log.handlers == []
+    assert log.propagate
+    console = [h for h in logging.getLogger("ottominer").handlers
+               if type(h) is logging.StreamHandler]
+    assert len(console) == 1

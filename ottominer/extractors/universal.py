@@ -3,7 +3,7 @@ import logging
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional, List, Union, Dict
-import fitz  # PyMuPDF
+import pymupdf
 import tempfile
 import os
 
@@ -25,6 +25,23 @@ def _run_ocr_backend_sync(backend_name: str, config: dict, file_path: str) -> Op
     except Exception as e:
         logger.error(f"Error running OCR backend {backend_name} on {file_path}: {e}")
         return None
+
+
+def _run_in_private_loop(coro):
+    """Run ``coro`` to completion on a fresh loop.
+
+    Unlike asyncio.run(), this never touches the thread's current event loop,
+    so a caller that had set one still has it afterwards.
+    """
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(coro)
+    finally:
+        try:
+            loop.run_until_complete(loop.shutdown_asyncgens())
+            loop.run_until_complete(loop.shutdown_default_executor())
+        finally:
+            loop.close()
 
 
 class UniversalVDI(BaseExtractor):
@@ -53,7 +70,12 @@ class UniversalVDI(BaseExtractor):
         self.enable_layout = self.config.get("enable_layout", True)
         self.layout_segmenter = LayoutSegmenter()
         
-        self.process_pool = ProcessPoolExecutor(max_workers=max(1, os.cpu_count() // 2))
+        # os.cpu_count() can return None (some containers), so don't divide it blindly
+        workers = self.config.get("workers")
+        if not isinstance(workers, int) or workers < 1:
+            workers = max(1, (os.cpu_count() or 2) // 2)
+        self.workers = workers
+        self.process_pool = ProcessPoolExecutor(max_workers=self.workers)
         self.thread_pool = ThreadPoolExecutor(max_workers=4) # For IO bound API calls
 
     def _estimate_confidence(self, text: Optional[str]) -> float:
@@ -94,9 +116,9 @@ class UniversalVDI(BaseExtractor):
 
     def _crop_pdf_page(self, pdf_path: str, bbox: list) -> str:
         """Create a temporary PDF containing only the cropped bounding box area."""
-        doc = fitz.open(pdf_path)
+        doc = pymupdf.open(pdf_path)
         page = doc[0]
-        rect = fitz.Rect(*bbox)
+        rect = pymupdf.Rect(*bbox)
         # Ensure cropbox doesn't exceed mediabox
         rect.intersect(page.rect)
         page.set_cropbox(rect)
@@ -180,7 +202,7 @@ class UniversalVDI(BaseExtractor):
             elif res and res.strip():
                 valid_texts.append(res.strip())
                 
-        return "\\n\\n".join(valid_texts)
+        return "\n\n".join(valid_texts)
 
     async def _process_page_async(self, page_pdf_path: str) -> Optional[str]:
         """
@@ -249,16 +271,36 @@ class UniversalVDI(BaseExtractor):
                 
         return None
 
+    def _warn_if_no_ocr_backend(self, file_path: Path) -> None:
+        """Say so when no OCR backend can run, instead of returning "" silently.
+
+        _run_ocr_backend_sync skips unavailable backends without a word, so a
+        scanned PDF used to come back empty with no hint why.
+        """
+        unavailable = []
+        for name in (self.stream_a_name, self.stream_b_name):
+            try:
+                if not get_backend(name).is_available():
+                    unavailable.append(name)
+            except ValueError:
+                unavailable.append(name)
+        if len(unavailable) == 2:
+            logger.warning(
+                f"{file_path} has no text layer, but neither OCR backend can run "
+                f"({self.stream_a_name}, {self.stream_b_name}); the output will be empty. "
+                "Install one, e.g. `pip install kraken`, or set MISTRAL_API_KEY for mistral."
+            )
+
     def _split_pdf_to_pages(self, file_path: Path) -> List[str]:
         """Split a PDF into single-page temporary PDFs."""
-        doc = fitz.open(str(file_path))
+        doc = pymupdf.open(str(file_path))
         page_paths = []
         
         # Create a temp dir for this document
         temp_dir = Path(tempfile.mkdtemp(prefix="ottominer_vdi_"))
         
         for i in range(doc.page_count):
-            page_doc = fitz.open()
+            page_doc = pymupdf.open()
             page_doc.insert_pdf(doc, from_page=i, to_page=i)
             page_path = temp_dir / f"page_{i}.pdf"
             page_doc.save(str(page_path))
@@ -282,6 +324,7 @@ class UniversalVDI(BaseExtractor):
         except Exception as e:
             logger.debug(f"Native text extraction failed: {e}")
             
+        self._warn_if_no_ocr_backend(file_path)
         page_paths = self._split_pdf_to_pages(file_path)
         
         # Process pages concurrently
@@ -304,7 +347,7 @@ class UniversalVDI(BaseExtractor):
         # Combine texts and normalize to NFC for strict diacritic preservation
         import unicodedata
         valid_texts = [t for t in results if t is not None]
-        combined_text = "\\n\\n".join(valid_texts)
+        combined_text = "\n\n".join(valid_texts)
         return unicodedata.normalize("NFC", combined_text)
 
     def extract(self, file_path: Union[str, Path]) -> str:
@@ -312,12 +355,15 @@ class UniversalVDI(BaseExtractor):
         path = self.validate_file(file_path)
         
         try:
-            loop = asyncio.get_event_loop()
+            asyncio.get_running_loop()
         except RuntimeError:
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            
-        return loop.run_until_complete(self._extract_async(path))
+            # Normal case: no loop running in this thread.
+            return _run_in_private_loop(self._extract_async(path))
+
+        # Called from inside a running loop (Jupyter, async apps). We can't
+        # block on that loop, so run the extraction on a worker thread.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(_run_in_private_loop, self._extract_async(path)).result()
 
     def batch_extract(self, file_paths: List[Union[str, Path]]) -> Dict[str, str]:
         """Extract multiple PDFs sequentially (each PDF is parallelized internally)."""

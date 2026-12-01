@@ -28,7 +28,7 @@ def preprocess_pdf(
         List of paths to preprocessed page images
     """
     try:
-        import fitz
+        import pymupdf
     except ImportError:
         logger.error("PyMuPDF not available. Install: pip install pymupdf")
         return []
@@ -37,7 +37,7 @@ def preprocess_pdf(
     output_dir = output_dir or Path(tempfile.mkdtemp())
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    doc = fitz.open(str(pdf_path))
+    doc = pymupdf.open(str(pdf_path))
     output_paths = []
 
     for page_num in range(doc.page_count):
@@ -85,12 +85,12 @@ def pdf_to_images(pdf_path: Path, dpi: int = 300) -> List[Tuple[int, bytes]]:
         List of (page_number, image_bytes) tuples
     """
     try:
-        import fitz
+        import pymupdf
     except ImportError:
         logger.error("PyMuPDF not available")
         return []
 
-    doc = fitz.open(str(pdf_path))
+    doc = pymupdf.open(str(pdf_path))
     pages = []
 
     for page_num in range(doc.page_count):

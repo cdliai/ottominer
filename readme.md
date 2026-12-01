@@ -11,6 +11,8 @@
 
 # Ottoman Miner
 
+[![tests](https://github.com/cdliai/ottominer/actions/workflows/tests.yml/badge.svg)](https://github.com/cdliai/ottominer/actions/workflows/tests.yml)
+
 A comprehensive text mining and analysis toolkit tailored for Ottoman archival documents, developed by the BUCOLIN Lab at Boğaziçi University.
 
 ## Overview
@@ -29,26 +31,54 @@ Ottoman Miner is an integral component of the Ottoman NLP project, engineered to
 
 ## Installation
 
-To install Ottoman Miner, execute the following commands:
+Python 3.11+ is recommended.
 
 ```bash
-git clone https://github.com/Ottoman-NLP/ottominer-public.git
-cd ottominer-public
+git clone https://github.com/cdliai/ottominer.git
+cd ottominer
 pip install -e .
 ```
+
+Optional extras:
+
+```bash
+pip install -e ".[ocr]"         # Surya OCR for scanned documents
+pip install -e ".[ollama]"      # local vision-LLM OCR through Ollama
+pip install -e ".[embeddings]"  # sentence-transformers for document similarity
+pip install -e ".[dev]"         # test and lint tooling
+```
+
 ## Quick Start
 
-Begin utilizing Ottoman Miner with the following Python script:
+### Command line
 
-``` 
-from ottominer.core import Environment
-from ottominer.analyzer import semantic
+```bash
+# extract -> analyze -> report, in one go
+ottominer run -i path/to/documents/ -o output/ --html
 
-env = Environment()
-
-analyzer = semantic.SemanticAnalyzer()
-results = analyzer.process("WILL/BE/UPDATED.pdf")
+# or step by step
+ottominer extract -i path/to/documents/ -o output/
+ottominer analyze -i output/ --analyzers semantic,genre
 ```
+
+Each document ends up as a JSON file in `output/`; `--html` also writes
+`output/report.html`.
+
+### Python
+
+```python
+from ottominer.pipeline import Pipeline
+
+pipeline = Pipeline(output_dir="output", analyzers=["semantic", "genre"])
+[doc] = pipeline.run(["ferman.pdf"])
+
+doc.register          # "formal"
+doc.genre_scores      # {"honorific_density": 0.06, "official_doc_density": 0.06, ...}
+doc.semantic_labels   # {"vezir": ["political"], ...}
+```
+
+Native-text PDFs are read directly; scanned pages go through the dual-stream
+OCR extractor (`ottominer.extractors.UniversalVDI`).
 
 ## Project Structure
 
@@ -64,11 +94,11 @@ ottominer/
 
 ## Configuration
 
-Ottoman Miner can be configured through the following methods:
-
-- Command-Line Arguments: Customize settings directly via the CLI.
-- Configuration File: Modify settings in ~/.ottominer/config.json.
-- Environment Variables: Set environment-specific variables for configuration.
+- **Command-line arguments**: see `ottominer <command> --help`.
+- **Configuration file**: `~/.ottominer/config/config.json`, created with defaults on first run.
+- **`OTTOMINER_HOME`**: where ottominer keeps its config, logs and cache
+  (default `~/.ottominer`). Logs, cache and output are never written inside the
+  installed package, so read-only installs work.
 
 ## Development and Testing
 
@@ -111,8 +141,8 @@ Contact
 
     Project Manager: Şaziye Betül Özateş
     Project Lead: Fatih Burak Karagöz
-    Repository: Ottoman-NLP/ottominer-public
-    Organization: Ottoman-NLP
+    Repository: cdliai/ottominer
+    Maintained by: CDLI (https://github.com/cdliai)
 
 
 © 2023 Ottoman NLP Project, Boğaziçi University. All rights reserved.

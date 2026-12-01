@@ -39,7 +39,7 @@ class MistralBackend(BaseOCRBackend):
 
         try:
             from mistralai import Mistral
-            import fitz
+            import pymupdf
 
             api_key = os.environ.get("MISTRAL_API_KEY") or self.config.get("api_key")
             model = self.config.get("model", "pixtral-12b-2409")
@@ -52,7 +52,7 @@ class MistralBackend(BaseOCRBackend):
 
             logger.info(f"Running Mistral OCR ({model}) on {file_path}")
 
-            doc = fitz.open(str(file_path))
+            doc = pymupdf.open(str(file_path))
             texts = []
 
             for page_num in range(doc.page_count):

@@ -85,12 +85,12 @@ class LayoutSegmenter:
     def _segment_basic(self, file_path: Path) -> List[Dict[str, Any]]:
         """
         Basic fallback: treats the whole page as a single text zone.
-        In a more advanced fallback, we could use fitz (PyMuPDF) to find image blocks vs text blocks.
+        In a more advanced fallback, we could use PyMuPDF to find image blocks vs text blocks.
         """
         zones = []
         try:
-            import fitz
-            doc = fitz.open(str(file_path))
+            import pymupdf
+            doc = pymupdf.open(str(file_path))
             page = doc[0]
             
             # Get images on the page

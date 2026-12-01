@@ -11,6 +11,13 @@ def setup_logger(name: str = 'ottominer') -> logging.Logger:
     Returns:
         Configured logger instance
     """
+    # Handlers live on the package logger only. Module loggers such as
+    # "ottominer.extractors.universal" propagate to it; giving them their
+    # own handlers as well printed every message twice.
+    if name != 'ottominer' and name.startswith('ottominer.'):
+        setup_logger('ottominer')
+        return logging.getLogger(name)
+
     logger = logging.getLogger(name)
     
     if not logger.handlers:  # Only add handlers if none exist
